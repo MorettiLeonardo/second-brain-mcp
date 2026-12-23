@@ -1,207 +1,161 @@
 # Architecture
 
-**Status:** Draft baseline; confirm the open decisions before building dependent
-behavior.
+**Status:** Built and tested locally. Never deployed. What is still undecided is
+under "Open decisions".
 
-## Goal and constraints
+## Goal and decisions
 
-- Run as a NestJS and TypeScript service on the user's existing Ubuntu
-  notebook. Use Zod for runtime validation at external boundaries.
-- Keep the application, note files, and any background worker processes on
-  that same notebook; do not offload workers to a cloud service or another
-  machine.
-- Let MCP clients connect remotely over HTTP.
-- Keep notes in a user-controlled local directory in a portable format.
-- Keep the initial system small enough to operate and back up on one machine.
+A remote MCP server that gives approved AI clients access to the user's Markdown
+notes.
 
-The initial design does not assume Cloudflare, a browser UI, Git-based note
-storage, a hosted database, or an external embedding/search service.
+**Decided by the user:**
 
-## Application structure
+- Hosted on **Cloudflare Workers**, replacing the earlier self-hosted plan.
+- Built with **NestJS and TypeScript**, with Zod for runtime validation and the
+  official MCP TypeScript SDK for protocol behavior.
+- Notes are stored in **D1**, Cloudflare's SQLite database.
+- Login is **GitHub sign-in, restricted to the owner**.
+- [YudiG12/second-brain-mcp](https://github.com/YudiG12/second-brain-mcp) is the
+  feature and architecture reference. It uses a plain Worker without NestJS and
+  keeps notes in Git, so it is adapted rather than copied.
 
-Use NestJS for application composition, dependency injection, configuration,
-and the HTTP lifecycle. Use the official MCP TypeScript SDK for MCP protocol
-and session behavior, and Zod for validating MCP tool inputs and runtime
-configuration. Do not duplicate validation with a second schema system.
+**Chosen while building, for the user to confirm:**
 
-Organize code around a small number of cohesive Nest modules:
+- Notes have nested paths, such as `projects/acme.md`.
+- Replacing a note requires the version that was last read, so an app can't
+  overwrite a change it has not seen.
+- Edit, move, and delete are included, because every change can be undone.
+- Search is by keyword. Search by meaning would send note text to Workers AI.
+- Apps identify themselves with a metadata document on their own domain, which
+  Claude and ChatGPT support. Open client registration is off.
 
-- **MCP module:** protocol integration, tool registration, and MCP transport
-  boundary.
-- **Notes module:** note operations and storage provider.
-- **Worker process:** local background process for note-file jobs, running on
-  the same notebook as the NestJS application.
-- **Job queue:** BullMQ backed by a Redis service on the same notebook. Redis
-  must listen only on the local host and must not be exposed to the LAN or
-  internet.
-- **Health module:** minimal liveness endpoint.
-- **App/configuration:** application composition and validated configuration.
+Keep it small. Add Cloudflare products only when a feature needs them.
 
-Keep note operations independent of Nest and MCP so they can be tested without
-starting the HTTP server. Keep filesystem access behind a storage boundary.
-The NestJS application validates MCP requests and hands note-file work to the
-local worker; the worker owns filesystem operations. Avoid adding modules or
-abstractions that do not clarify ownership.
+## Components
 
-## File storage and processing
+<img src="docs/architecture/v1.png" alt="Map of the whole system, explained part by part below." width="100%">
 
-- Store one Markdown file per note under a configured `NOTES_DIR` on the Ubuntu
-  notebook. Keep this data directory separate from the application source and
-  deployment files.
-- The directory layout (flat titles or nested paths) remains open; either way,
-  validate note identifiers and constrain every operation to the configured
-  root.
-- For the MVP, run the NestJS application and a dedicated worker process on the
-  same Ubuntu notebook. The worker performs the Markdown file operations;
-  NestJS submits jobs through BullMQ and returns the completed result to the MCP
-  request.
-- BullMQ and Redis run locally on the notebook. Redis is an internal dependency,
-  not a remote endpoint. Configure job results, timeouts, retries, and duplicate
-  job behavior explicitly.
+The [README](README.md#architecture) follows each flow step by step.
 
-## Proposed component boundaries
+- **Entry point** (`src/index.ts`): creates the NestJS application once per
+  isolate and routes requests. It answers only at `PUBLIC_URL`, which also
+  refuses plain HTTP once deployed.
+- **MCP** (`McpService`): `createMcpHandler` from the official SDK, stateless,
+  with one server per request. It supports the 2026-07-28 protocol and the 2025
+  versions. Tools validate, call `NotesService`, and return text.
+- **Notes** (`NotesService`): all note operations and their SQL. It knows nothing
+  about HTTP or MCP.
+- **Auth** (`AuthController`): consent page, GitHub callback, and owner check.
+  `@cloudflare/workers-oauth-provider` does the rest: tokens, discovery, PKCE,
+  and tying each sign-in step to one browser.
 
-```text
-MCP client
-    |
-    | Streamable HTTP (authenticated)
-    v
-NestJS HTTP lifecycle, transport, and authentication
-    |
-    | official MCP SDK
-    v
-MCP tool handlers with Zod input schemas
-    |
-    v
-NestJS Notes module (validates and dispatches BullMQ jobs)
-    |
-    v
-BullMQ queue on local Redis
-    |
-    v
-Worker process on the same notebook
-    |
-    v
-Note storage adapter
-    |
-    v
-Markdown files in the configured notes directory
-```
+## NestJS on Workers
 
-- **Framework and validation:** Use NestJS with TypeScript and Zod. Keep
-  transport-specific MCP handling at the Nest boundary and use Zod as the
-  runtime validation source of truth.
-- **Transport:** Use the official MCP TypeScript SDK and Streamable HTTP for
-  remote clients. Keep protocol/session details in the SDK transport layer;
-  do not implement MCP framing or sessions by hand.
-- **Authentication:** Protect every MCP request. Keep credentials outside
-  source control and compare/validate them in one boundary layer. Do not expose
-  the server publicly until the chosen authentication and TLS setup is ready.
-- **Tools:** Expose narrowly scoped, validated MCP tools. Candidate MVP
-  operations are saving, reading, listing, and keyword-searching notes; confirm
-  the exact tool set and write semantics before implementation.
-- **Operations:** Keep note behavior independent of NestJS, HTTP, and MCP so it
-  can be tested without a running server. The API validates and dispatches
-  BullMQ jobs; a separate local worker performs the storage work.
-- **Queue:** Use BullMQ with Redis on the notebook. Do not use a hosted Redis or
-  cloud queue. Keep Redis bound to localhost and define retries, timeouts,
-  idempotency, and result retention.
-- **Storage:** Hide filesystem details behind a small storage boundary. Keep
-  note files under one configured root and make writes atomic where practical.
-  Do not couple application behavior to the process working directory.
-- **Configuration:** Read deployment-specific values from environment
-  variables or a documented configuration file. Never hard-code secrets,
-  machine-specific paths, or public hostnames.
+Cloudflare documents Express on Workers but not NestJS. These constraints were
+found by testing; breaking one usually shows up only at run time.
 
-## Proposed repository layout
-
-Create this layout during the project bootstrap. Names may be adjusted to match
-NestJS CLI conventions, but keep the API, worker, queue, and storage
-responsibilities separate:
-
-```text
-second-brain/
-  src/
-    main.ts                        # NestJS HTTP/MCP application entry point
-    worker.main.ts                 # Separate NestJS worker entry point
-    app.module.ts
-    config/
-      config.module.ts
-      config.schema.ts             # Zod environment/config validation
-    mcp/
-      mcp.module.ts
-      mcp.controller.ts            # Streamable HTTP endpoint
-      mcp.service.ts               # MCP SDK integration and tool registration
-    notes/
-      notes.module.ts
-      notes.service.ts             # Validate operations and submit queue jobs
-      notes.schemas.ts             # Zod tool/input schemas
-      notes.types.ts
-    queue/
-      queue.module.ts
-      note-jobs.constants.ts
-      note-jobs.schema.ts          # Validate worker job payloads
-      note-jobs.types.ts
-    worker/
-      worker.module.ts
-      note-jobs.processor.ts       # BullMQ processors
-    storage/
-      storage.module.ts
-      markdown-note.store.ts       # Filesystem operations used by the worker
-    health/
-      health.module.ts
-      health.controller.ts
-  test/
-    mcp.e2e-spec.ts
-    worker.e2e-spec.ts
-  scripts/
-  deploy/
-    systemd/                       # Service definitions for API and worker
-  docs/
-    decisions/
-  package.json
-  tsconfig.json
-  .env.example                     # Placeholders only; never real secrets
-
-Runtime data (outside the repository):
-  $NOTES_DIR/                      # Markdown notes, configured on the notebook
-```
-
-Keep unit tests beside their implementation as `*.spec.ts`; use `test/` for
-end-to-end tests. Do not commit note files, Redis data, credentials, or
-machine-specific configuration. The actual `NOTES_DIR` is a runtime path on the
-notebook, not a checked-in project directory.
+- **HTTP:** call `app.init()`, not `listen()`, and pass `app.getHttpServer()` to
+  `httpServerHandler` from `cloudflare:node`. Needs the `nodejs_compat` flag.
+- **Startup:** the application starts outside any request, where Workers allow
+  no database, KV, or network access. Providers must not use them in
+  constructors or lifecycle hooks.
+- **Startup errors:** keep `abortOnError: false`. By default NestJS ends the
+  process, which hides the error.
+- **Optional packages:** the bundler fails on NestJS's optional imports, so
+  `alias` in `wrangler.jsonc` points them at `src/empty.ts`.
+- **Injection:** constructors need an explicit `@Inject(Token)`. The bundler does
+  not emit the metadata NestJS uses to infer types. Without the token the
+  application starts, but the dependency is `undefined`.
 
 ## Data and search
 
-The portable source of truth is one Markdown file per note, stored under the
-configured notes directory on the Ubuntu notebook. The local worker performs
-keyword search for the MVP. Ranking, semantic search, metadata formats,
-directory layout, and Git history are open product decisions, not assumed
-requirements.
+`migrations/0001_notes.sql` defines:
 
-Every file operation must remain inside the configured notes directory.
-Validate note identifiers, handle symbolic links safely, and avoid returning
-absolute server paths to clients.
+- `note_versions`: one row per version of a note. Rows are only added. The
+  newest row for a path is the note, and a row without content means it was
+  deleted.
+- `notes`: a view of the current notes.
+- `notes_fts`: the keyword index, which ignores case and accents.
+- `revoked_access`: apps that were cut off.
+
+Every change is one database transaction, so the note and the index succeed or
+fail together. A path can have each version only once, so when two apps change a
+note at the same moment, the second one is refused. This needs no queue,
+background job, or reconciliation.
+
+Don't use triggers in migrations. Several people report that D1 rejects them when
+a migration is applied to a deployed database, although they work locally
+([issue](https://github.com/cloudflare/developer-platform/issues/113)).
+
+Limits: 100,000 characters per note, 200 paths per list page, 50 search results,
+and 1 MB per request. Paths ignore ASCII case, end in `.md`, and are always safe
+file names, so notes can be exported as files.
+
+## Authentication
+
+1. The app opens `/authorize`. The server fetches the app's metadata document and
+   refuses redirect addresses other than the owner's computer, Claude, and
+   ChatGPT (`ALLOWED_REDIRECTS` in `src/auth/auth.controller.ts`).
+2. A consent page shows the app's name, who published it, and where access goes.
+3. GitHub confirms who is signing in. No permissions are requested, and the
+   GitHub token is used once and dropped.
+4. Only the owner's numeric GitHub ID gets a grant. Every MCP request checks that
+   ID again, and that the app was not revoked. Revoked apps are listed in D1
+   because KV takes a while to forget a deleted grant, and an app that renews its
+   token in that time would bring it back.
+5. Access tokens last 1 hour. An app that is not used for 30 days has to sign in
+   again.
+
+## Repository layout
+
+```text
+src/
+  index.ts           # Worker entry point and routing
+  app.module.ts
+  config.ts          # Settings, validated at startup
+  empty.ts           # Stands in for optional NestJS packages
+  auth/              # Consent page, GitHub sign-in, owner check
+  mcp/               # Tools
+  notes/             # Note operations, path rules, SQL
+  health/
+migrations/          # D1 schema
+scripts/             # Export notes; list and revoke access
+test/                # Everything is tested through the running Worker
+docs/architecture/   # The maps, and the scripts that draw them
+docs/assets/         # The README's banner and overview
+docs/decisions/
+wrangler.jsonc
+.dev.vars.example    # Placeholders only; never real secrets
+```
+
+The maps are drawn by `draw.py` and `draw_flows.py`, and the overview by
+`docs/assets/build.py`. When the system changes, change them, run
+`CHROME=<path to Chrome> docs/architecture/render.sh`, and look at every image.
+
+## Measured
+
+On 2026-12-23, on a development computer:
+
+| What                             | Result | Limit on Workers Free |
+| -------------------------------- | ------ | --------------------- |
+| Bundle, uncompressed             | 4 MiB  | 64 MiB                |
+| Startup                          | 0.23 s | 1 s                   |
+| CPU, most requests               | 2–6 ms | 10 ms                 |
+| CPU, search matching 1,000 notes | 10 ms  | 10 ms                 |
+
+The CPU figures include the work of the local database, which is most of a search
+and does not count on Cloudflare. Cloudflare's processors differ, so measure
+again after deploying.
 
 ## Open decisions
 
-Resolve these with the user before implementing dependent behavior:
+1. **Cloudflare plan:** Free may be enough. It allows 10 ms of CPU per request
+   and 1,000 KV writes per day (see "Known limits" in `SECURITY.md`).
+2. **Backups:** how often to run the export, and where to keep it. D1 can also
+   restore the database to any minute of the last 7 days on Free, or 30 on Paid.
+3. **Clients:** Claude Code was tested against the local server. Claude on the
+   web and ChatGPT can only be tested once it is deployed.
+4. **Existing notes:** there is no import command yet.
 
-1. **Authentication:** shared bearer token, OAuth, or another client-compatible
-   method.
-2. **Network exposure:** private LAN/VPN only, or public access behind a
-   specified TLS reverse proxy and access-control layer.
-3. **Note model:** flat titles or nested paths; overwrite behavior and any
-   deletion/rename tools.
-4. **Search:** keyword-only MVP or semantic/hybrid search later.
-5. **Backups and history:** backup format/frequency and whether Git history is
-   wanted.
-6. **Client compatibility:** the first MCP clients to support and their HTTP
-   authentication requirements.
-7. **Worker behavior:** exact retry limits, idempotency rules, job timeouts,
-   result retention, and behavior when Redis or the worker is unavailable.
-
-Record a significant resolved decision in this document or in a short
-architecture decision record under `docs/decisions/`. Keep this document
-consistent with the implemented system.
+Record a significant resolved decision here or in a short decision record under
+`docs/decisions/`. Keep this document consistent with the implemented system.
