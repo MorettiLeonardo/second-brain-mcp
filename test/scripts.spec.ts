@@ -88,4 +88,27 @@ describe("scripts", { concurrency: true }, () => {
     ]);
     await assert.rejects(access("revoke", "--claude-sign-in"), /No access with the id --claude-sign-in/);
   });
+
+  test("npm run deleted lists deleted notes and erases only the chosen one", async (t) => {
+    const { local } = await workspace(
+      t,
+      `INSERT INTO note_versions (id, path, version, content) VALUES
+         (1, 'kept.md', 1, 'text'),
+         (2, 'restored.md', 1, 'text'), (3, 'restored.md', 2, NULL), (4, 'restored.md', 3, 'text'),
+         (5, 'Secret.md', 1, 'text'), (6, 'secret.md', 2, NULL),
+         (7, 'x'' OR 1 OR ''.md', 1, 'text'), (8, 'x'' OR 1 OR ''.md', 2, NULL);`,
+    );
+    const deleted = (...args: string[]) => run("npm", ["run", "--silent", "deleted", "--", ...args, ...local]);
+    const { stdout: table } = await deleted();
+    assert.match(table, / 6 .*secret\.md[^]* 8 .*x' OR 1 OR '\.md/);
+    assert.doesNotMatch(table, /kept|restored/);
+
+    await assert.rejects(deleted("erase", "secret.md"), /Usage/);
+    await assert.rejects(deleted("erase", "3"), /No deleted note has the number 3/); // restored since then
+    await assert.rejects(deleted("erase", "1"), /No deleted note has the number 1/); // never deleted
+    assert.match((await deleted("erase", "8")).stdout, /Erased x' OR 1 OR '\.md for good/);
+    await deleted("erase", "6");
+    const { stdout } = await wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT id FROM note_versions");
+    assert.deepEqual(JSON.parse(stdout)[0].results.map((row: { id: number }) => row.id), [1, 2, 3, 4]);
+  });
 });

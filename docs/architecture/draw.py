@@ -132,7 +132,7 @@ v.append('<rect x="410" y="126" width="552" height="626" rx="8" fill="#5B5BD6" f
 # outside
 v.append(box(A, R1, "Your browser", "you approve, you sign in", "slate", icons=("globe",)))
 v.append(box(A, R4, "AI app", "Claude, ChatGPT", "slate", icons=("chat",)))
-v.append(box(A, R6, "Your terminal", "npm run export, access", "slate", icons=("terminal",)))
+v.append(box(A, R6, "Your terminal", "export, access, deleted", "slate", icons=("terminal",)))
 # the Worker's parts
 v.append(box(P1, R1, "Sign-in pages", "auth.controller.ts", "indigo", icons=("user",), kind="part"))
 v.append(box(P1, R3, "Token service", "OAuth library", "indigo", icons=("key",), kind="part"))

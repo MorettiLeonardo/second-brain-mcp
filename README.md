@@ -80,11 +80,13 @@ first.
 
 ## Look after your notes
 
-| To                            | Run                              |
-| ----------------------------- | -------------------------------- |
-| Save every note as a file     | `npm run export -- <new folder>` |
-| See which apps have access    | `npm run access`                 |
-| Cut an app off                | `npm run access -- revoke <id>`  |
+| To                         | Run                                 |
+| -------------------------- | ----------------------------------- |
+| Save every note as a file  | `npm run export -- <new folder>`    |
+| See which apps have access | `npm run access`                    |
+| Cut an app off             | `npm run access -- revoke <id>`     |
+| See the deleted notes      | `npm run deleted`                   |
+| Erase one of them for good | `npm run deleted -- erase <number>` |
 
 These work on the deployed server. Add `--local` at the end for the one on your
 computer, for example `npm run access -- --local`.

@@ -71,9 +71,9 @@ found by testing; breaking one usually shows up only at run time.
 
 `migrations/0001_notes.sql` defines:
 
-- `note_versions`: one row per version of a note. Rows are only added. The
-  newest row for a path is the note, and a row without content means it was
-  deleted.
+- `note_versions`: one row per version of a note. The server only adds rows, and
+  only `npm run deleted -- erase` removes them. The newest row for a path is the
+  note, and a row without content means it was deleted.
 - `notes`: a view of the current notes.
 - `notes_fts`: the keyword index, which ignores case and accents.
 - `revoked_access`: apps that were cut off.
@@ -119,7 +119,7 @@ src/
   notes/             # Note operations, path rules, SQL
   health/
 migrations/          # D1 schema
-scripts/             # Export notes; list and revoke access
+scripts/             # Export notes; erase deleted ones; list and revoke access
 test/                # Everything is tested through the running Worker
 docs/architecture/   # The maps, and the scripts that draw them
 docs/assets/         # The README's banner and overview
