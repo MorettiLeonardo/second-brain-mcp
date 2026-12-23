@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "second-brain-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // global_fetch_strictly_public is what makes fetching a client's metadata document safe (SSRF).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Values that differ per deployment, so none of them is in Git. See .dev.vars.example.
+  "secrets": {
+    "required": ["PUBLIC_URL", "OWNER_GITHUB_ID", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]
+  },
+  // No IDs yet: Wrangler creates both on the first deploy and writes their IDs here.
+  "d1_databases": [{ "binding": "DB", "database_name": "second-brain" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Optional NestJS packages that are not installed. The bundler fails on them without this.
+  "alias": {
+    "@nestjs/microservices": "./src/empty.ts",
+    "@nestjs/microservices/microservices-module.js": "./src/empty.ts",
+    "@nestjs/websockets/socket-module.js": "./src/empty.ts",
+    "class-transformer": "./src/empty.ts",
+    "class-validator": "./src/empty.ts"
+  },
+  // Invocation logs and traces record full URLs, and sign-in URLs carry one-time codes.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } }
+}
