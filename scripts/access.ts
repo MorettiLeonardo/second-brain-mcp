@@ -11,10 +11,9 @@ interface Grant {
 }
 
 const args = process.argv.slice(2);
-const firstFlag = args.findIndex((arg) => arg.startsWith("--"));
-const [command, id] = firstFlag < 0 ? args : args.slice(0, firstFlag);
-const flags = firstFlag < 0 ? [] : args.slice(firstFlag);
-if (command && (command !== "revoke" || !id)) {
+const id = args[0] === "revoke" ? args[1] : undefined; // IDs are random, so one can start with "--" too
+const flags = args.slice(id ? 2 : 0);
+if ((id && !/^[\w-]{16}$/.test(id)) || (flags[0] && !flags[0].startsWith("--"))) {
   console.error("Usage: npm run access [-- revoke <id>] [--local]");
   process.exit(1);
 }
@@ -24,7 +23,7 @@ const grantId = (grant: Grant) => grant.name.split(":")[2];
 const revoked = new Set(sql(flags, "SELECT grant_id FROM revoked_access").map((row: { grant_id: string }) => row.grant_id));
 const grants = (JSON.parse(kv("list", "--prefix", "grant:")) as Grant[]).filter((grant) => !revoked.has(grantId(grant)));
 
-if (command === "revoke") {
+if (id) {
   const grant = grants.find((grant) => grantId(grant) === id);
   if (!grant) {
     console.error(`No access with the id ${id}.`);

@@ -52,7 +52,7 @@ describe("scripts", { concurrency: true }, () => {
 
   test("npm run access lists apps and revokes only the chosen one", async (t) => {
     // The grant of an app that was revoked before, and that KV brought back.
-    const { dir, local } = await workspace(t, "INSERT INTO revoked_access (grant_id) VALUES ('old');");
+    const { dir, local } = await workspace(t, "INSERT INTO revoked_access (grant_id) VALUES ('revoked-long-ago');");
     const access = (...args: string[]) => run("npm", ["run", "--silent", "access", "--", ...args, ...local]);
     await assert.rejects(access("revoke"), /Usage/);
 
@@ -60,24 +60,27 @@ describe("scripts", { concurrency: true }, () => {
     writeFileSync(
       join(dir, "grants.json"),
       JSON.stringify([
-        grant("aaa", "https://claude.ai/app.json"),
-        grant("bbb", "https://chatgpt.com/app.json"),
-        grant("old", "https://revoked.example/app.json"),
+        grant("--claude-sign-in", "https://claude.ai/app.json"), // looks like a flag
+        grant("chatgpt-sign-in-", "https://chatgpt.com/app.json"),
+        grant("revoked-long-ago", "https://revoked.example/app.json"),
         { key: "transaction:x", value: "a sign-in that was not finished" },
       ]),
     );
     await wrangler("kv", "bulk", "put", join(dir, "grants.json"), "--binding", "OAUTH_KV", ...local);
     const { stdout: table } = await access();
-    assert.match(table, /aaa.*claude\.ai[^]*bbb.*chatgpt\.com/);
+    assert.match(table, /--claude-sign-in.*claude\.ai[^]*chatgpt-sign-in-.*chatgpt\.com/);
     assert.doesNotMatch(table, /revoked\.example|transaction/);
 
-    assert.match((await access("revoke", "aaa")).stdout, /Revoked aaa/);
+    assert.match((await access("revoke", "--claude-sign-in")).stdout, /Revoked --claude-sign-in/);
     const [{ stdout: keys }, { stdout: rows }] = await Promise.all([
       wrangler("kv", "key", "list", "--binding", "OAUTH_KV", "--prefix", "grant:", ...local),
       wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT grant_id FROM revoked_access ORDER BY 1"),
     ]);
-    assert.deepEqual(JSON.parse(keys).map((key: { name: string }) => key.name).sort(), ["grant:42:bbb", "grant:42:old"]);
-    assert.deepEqual(JSON.parse(rows)[0].results, [{ grant_id: "aaa" }, { grant_id: "old" }]);
-    await assert.rejects(access("revoke", "aaa"), /No access with the id aaa/);
+    assert.deepEqual(JSON.parse(keys).map((key: { name: string }) => key.name).sort(), [
+      "grant:42:chatgpt-sign-in-",
+      "grant:42:revoked-long-ago",
+    ]);
+    assert.deepEqual(JSON.parse(rows)[0].results, [{ grant_id: "--claude-sign-in" }, { grant_id: "revoked-long-ago" }]);
+    await assert.rejects(access("revoke", "--claude-sign-in"), /No access with the id --claude-sign-in/);
   });
 });
