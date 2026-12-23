@@ -49,4 +49,35 @@ describe("scripts", { concurrency: true }, () => {
     await assert.rejects(save("out2"), /Refusing to write outside/);
     assert.equal(existsSync(join(dir, "escaped.md")), false);
   });
+
+  test("npm run access lists apps and revokes only the chosen one", async (t) => {
+    // The grant of an app that was revoked before, and that KV brought back.
+    const { dir, local } = await workspace(t, "INSERT INTO revoked_access (grant_id) VALUES ('old');");
+    const access = (...args: string[]) => run("npm", ["run", "--silent", "access", "--", ...args, ...local]);
+    await assert.rejects(access("revoke"), /Usage/);
+
+    const grant = (id: string, clientId: string) => ({ key: `grant:42:${id}`, value: "{}", metadata: { clientId } });
+    writeFileSync(
+      join(dir, "grants.json"),
+      JSON.stringify([
+        grant("aaa", "https://claude.ai/app.json"),
+        grant("bbb", "https://chatgpt.com/app.json"),
+        grant("old", "https://revoked.example/app.json"),
+        { key: "transaction:x", value: "a sign-in that was not finished" },
+      ]),
+    );
+    await wrangler("kv", "bulk", "put", join(dir, "grants.json"), "--binding", "OAUTH_KV", ...local);
+    const { stdout: table } = await access();
+    assert.match(table, /aaa.*claude\.ai[^]*bbb.*chatgpt\.com/);
+    assert.doesNotMatch(table, /revoked\.example|transaction/);
+
+    assert.match((await access("revoke", "aaa")).stdout, /Revoked aaa/);
+    const [{ stdout: keys }, { stdout: rows }] = await Promise.all([
+      wrangler("kv", "key", "list", "--binding", "OAUTH_KV", "--prefix", "grant:", ...local),
+      wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT grant_id FROM revoked_access ORDER BY 1"),
+    ]);
+    assert.deepEqual(JSON.parse(keys).map((key: { name: string }) => key.name).sort(), ["grant:42:bbb", "grant:42:old"]);
+    assert.deepEqual(JSON.parse(rows)[0].results, [{ grant_id: "aaa" }, { grant_id: "old" }]);
+    await assert.rejects(access("revoke", "aaa"), /No access with the id aaa/);
+  });
 });
