@@ -29,10 +29,14 @@ if (id) {
     console.error(`No access with the id ${id}.`);
     process.exit(1);
   }
-  // This cuts the app off. Without its grant, it also learns that it has to sign in again.
-  sql(flags, `INSERT INTO revoked_access (grant_id) VALUES ('${id}')`);
-  kv("delete", grant.name);
-  console.log(`Revoked ${id}.`);
+  // An app gets a grant each time it signs in, and any of them lets it in. Apps with an address too long
+  // for KV to list have no clientId here. They can't be told apart, so they all go together.
+  const same = grants.filter((other) => other.metadata?.clientId === grant.metadata?.clientId);
+  const ids = same.map(grantId);
+  // This cuts the app off. Without its grants, it also learns that it has to sign in again.
+  sql(flags, `INSERT INTO revoked_access (grant_id) VALUES ${ids.map((id) => `('${id}')`).join(", ")}`);
+  for (const { name } of same) kv("delete", name);
+  console.log(`Revoked ${ids.join(", ")}.`);
 } else if (grants.length) {
   console.table(
     grants.map((grant) => ({

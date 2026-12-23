@@ -242,7 +242,10 @@ test("a revoked app stays out even if KV brings its grant back, and other apps a
   const [revoked, other] = [await connect(), await connect()];
   const { DB, OAUTH_KV } = await worker.getEnv();
   const [userId, grantId] = revoked.saved.tokens.access_token.split(":");
-  assert.match(grantId, /^[\w-]{16}$/); // the only IDs that `npm run access -- revoke` takes
+  // What `npm run access -- revoke` relies on: IDs look like this, and clientId says whose they are.
+  assert.match(grantId, /^[\w-]{16}$/);
+  const { metadata } = await OAUTH_KV.getWithMetadata<{ clientId: string }>(`grant:${userId}:${grantId}`);
+  assert.equal(metadata?.clientId, app.client_id);
   const renew = (refresh_token: string) =>
     fetchWorker(`${ORIGIN}/oauth/token`, {
       method: "POST",

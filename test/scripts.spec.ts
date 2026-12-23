@@ -50,7 +50,7 @@ describe("scripts", { concurrency: true }, () => {
     assert.equal(existsSync(join(dir, "escaped.md")), false);
   });
 
-  test("npm run access lists apps and revokes only the chosen one", async (t) => {
+  test("npm run access lists apps and revokes every sign-in of only the chosen one", async (t) => {
     // The grant of an app that was revoked before, and that KV brought back.
     const { dir, local } = await workspace(t, "INSERT INTO revoked_access (grant_id) VALUES ('revoked-long-ago');");
     const access = (...args: string[]) => run("npm", ["run", "--silent", "access", "--", ...args, ...local]);
@@ -62,6 +62,7 @@ describe("scripts", { concurrency: true }, () => {
       JSON.stringify([
         grant("--claude-sign-in", "https://claude.ai/app.json"), // looks like a flag
         grant("chatgpt-sign-in-", "https://chatgpt.com/app.json"),
+        grant("claude-signed-in", "https://claude.ai/app.json"),
         grant("revoked-long-ago", "https://revoked.example/app.json"),
         { key: "transaction:x", value: "a sign-in that was not finished" },
       ]),
@@ -71,7 +72,7 @@ describe("scripts", { concurrency: true }, () => {
     assert.match(table, /--claude-sign-in.*claude\.ai[^]*chatgpt-sign-in-.*chatgpt\.com/);
     assert.doesNotMatch(table, /revoked\.example|transaction/);
 
-    assert.match((await access("revoke", "--claude-sign-in")).stdout, /Revoked --claude-sign-in/);
+    assert.match((await access("revoke", "--claude-sign-in")).stdout, /Revoked --claude-sign-in, claude-signed-in\./);
     const [{ stdout: keys }, { stdout: rows }] = await Promise.all([
       wrangler("kv", "key", "list", "--binding", "OAUTH_KV", "--prefix", "grant:", ...local),
       wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT grant_id FROM revoked_access ORDER BY 1"),
@@ -80,7 +81,11 @@ describe("scripts", { concurrency: true }, () => {
       "grant:42:chatgpt-sign-in-",
       "grant:42:revoked-long-ago",
     ]);
-    assert.deepEqual(JSON.parse(rows)[0].results, [{ grant_id: "--claude-sign-in" }, { grant_id: "revoked-long-ago" }]);
+    assert.deepEqual(JSON.parse(rows)[0].results.map((row: { grant_id: string }) => row.grant_id), [
+      "--claude-sign-in",
+      "claude-signed-in",
+      "revoked-long-ago",
+    ]);
     await assert.rejects(access("revoke", "--claude-sign-in"), /No access with the id --claude-sign-in/);
   });
 });

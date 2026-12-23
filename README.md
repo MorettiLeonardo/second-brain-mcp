@@ -154,7 +154,9 @@ neither is, so search never disagrees with the notes.
 
 ### Cut an app off
 
-<img src="docs/architecture/flows/4-cut-an-app-off.png" alt="Flow 4. Your terminal adds the app to a list in D1, then deletes its grant from KV. When the app tries again, the token check finds it on the list and refuses it." width="100%">
+<img src="docs/architecture/flows/4-cut-an-app-off.png" alt="Flow 4. Your terminal adds the app to a list in D1, then deletes its grants from KV. When the app tries again, the token check finds it on the list and refuses it." width="100%">
+
+An app gets a grant each time it signs in. Cutting it off removes all of them.
 
 KV can take a while to forget a deleted grant, and an app that renews its token
 in that time would bring it back. That is why the list in D1 comes first and has

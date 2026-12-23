@@ -44,8 +44,9 @@ application. Once deployed, it is reachable from the public internet.
   `ALLOWED_REDIRECTS` in `src/auth/auth.controller.ts` that needs the user's
   approval.
 - **Cut off one app:** run `npm run access` to find its ID, then
-  `npm run access -- revoke <id>`. It applies at once and for good. The app can
-  only come back through a new sign-in.
+  `npm run access -- revoke <id>`. It applies at once and for good. An app that
+  signed in more than once has several IDs, and any of them cuts off all. The app
+  can only come back through a new sign-in.
 - **Pause everything:** change `OWNER_GITHUB_ID` to `0` with
   `npx wrangler secret put OWNER_GITHUB_ID`. Every request is refused until it is
   changed back. Then the same apps work again, so revoke the ones that should
