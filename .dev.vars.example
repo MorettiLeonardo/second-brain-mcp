@@ -1,0 +1,13 @@
+# Local development: copy to .dev.vars. Deployment: copy to .prod.vars. Git ignores both.
+
+# Where the server is reached, without a trailing slash.
+PUBLIC_URL=http://localhost:8787
+
+# The only GitHub account that can sign in. This is the "id" number at
+# https://api.github.com/users/<your-username>, not the username.
+OWNER_GITHUB_ID=
+
+# A GitHub OAuth app (https://github.com/settings/developers) whose callback URL is
+# <PUBLIC_URL>/callback. Use a separate app for each PUBLIC_URL.
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=

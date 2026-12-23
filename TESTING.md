@@ -3,39 +3,48 @@
 Tests should verify observable behavior and protect user notes from accidental
 loss or disclosure.
 
-## Test layers
+## Commands
 
-- **Unit tests:** note operations, validation, search behavior, and error
-  handling without network access.
-- **Filesystem tests:** use a unique temporary directory; never read, overwrite,
-  or delete the user's real notes.
-- **MCP contract tests:** exercise tool schemas and results through the official
-  SDK where practical.
-- **Worker tests:** verify BullMQ job dispatch, result delivery, validation,
-  and retry/restart behavior using isolated test storage and a test-only local
-  Redis instance.
-- **HTTP integration tests:** verify initialization/session behavior,
-  authentication, request validation, and health checks without binding a
-  publicly reachable interface.
+```sh
+npm test                           # everything
+node --test test/notes.spec.ts     # one file
+npm run typecheck
+npm run build
+```
+
+`npm run typecheck` also regenerates `worker-configuration.d.ts`, which editors
+need to understand `env`.
+
+## How it works
+
+The tests start the bundle that would be deployed, in the local Workers runtime,
+with a temporary database. They use Node's test runner and Wrangler's test
+harness, and talk to the server the way an app or a browser does. NestJS must be
+tested there, because some mistakes only fail in the Workers runtime.
+
+- `test/auth.spec.ts`: sign-in, token checks, revoked and expired access, other
+  GitHub accounts, redirect addresses, and wrong settings.
+- `test/notes.spec.ts`: every tool, through the official MCP client.
+- `test/scripts.spec.ts`: export and access scripts, on temporary local data.
+- `test/support.ts`: the harness, a minimal browser, and stand-ins for GitHub and
+  the connecting app. Any other outbound request fails the test.
 
 ## Expectations
 
 - Add focused tests for behavior introduced or fixed, including meaningful
   boundary cases.
 - Include negative tests for invalid tool arguments, missing notes, unsafe
-  identifiers, and unauthenticated requests where applicable.
-- Test worker failures and repeated jobs according to the agreed queue
-  semantics.
+  paths, and unauthenticated requests where applicable.
+- Test conflicting overwrites and recovery of previous note versions.
+- When a test guards against data loss or unauthorized access, break the code on
+  purpose once and check that the test fails.
 - Tests must not require production credentials, a live external service, or
-  internet access.
-- Use deterministic fixtures and clean up temporary files even when a test
+  internet access. Never run them against the deployed server or real notes.
+- Use deterministic fixtures and clean up temporary data even when a test
   fails.
 - Do not assert on incidental implementation details when an observable
   behavior can be tested instead.
 
-## Validation
-
-Once scripts are established, run the smallest relevant test set, followed by
-the project's type-check and build for application changes. Record the exact
-commands in the README or package scripts; do not document commands that have
-not been verified.
+Run the smallest relevant test set, followed by the type-check and build for
+application changes. Do not document commands that have not been verified, or say
+so next to them.

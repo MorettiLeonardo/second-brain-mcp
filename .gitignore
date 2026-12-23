@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+worker-configuration.d.ts
+
+# Configuration and secrets
+.env*
+.dev.vars*
+.prod.vars*
+!.dev.vars.example
