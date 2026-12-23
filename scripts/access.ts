@@ -2,7 +2,7 @@
 //   npm run access
 //   npm run access -- revoke <id>
 // Works on the deployed server. Add --local for the one `npm run dev` uses.
-import { execFileSync } from "node:child_process";
+import { sql, wrangler } from "./wrangler.ts";
 
 interface Grant {
   name: string; // grant:<user>:<id>
@@ -13,23 +13,15 @@ interface Grant {
 const args = process.argv.slice(2);
 const firstFlag = args.findIndex((arg) => arg.startsWith("--"));
 const [command, id] = firstFlag < 0 ? args : args.slice(0, firstFlag);
-const flags = firstFlag < 0 ? ["--remote"] : args.slice(firstFlag);
+const flags = firstFlag < 0 ? [] : args.slice(firstFlag);
 if (command && (command !== "revoke" || !id)) {
   console.error("Usage: npm run access [-- revoke <id>] [--local]");
   process.exit(1);
 }
 
-const wrangler = (...command: string[]) =>
-  execFileSync("wrangler", [...command, ...flags], {
-    encoding: "utf8",
-    maxBuffer: 1024 ** 3,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-const kv = (...command: string[]) => wrangler("kv", "key", ...command, "--binding", "OAUTH_KV");
-const sql = (query: string) => JSON.parse(wrangler("d1", "execute", "DB", "--json", "--command", query))[0].results;
-
+const kv = (...command: string[]) => wrangler(flags, "kv", "key", ...command, "--binding", "OAUTH_KV");
 const grantId = (grant: Grant) => grant.name.split(":")[2];
-const revoked = new Set(sql("SELECT grant_id FROM revoked_access").map((row: { grant_id: string }) => row.grant_id));
+const revoked = new Set(sql(flags, "SELECT grant_id FROM revoked_access").map((row: { grant_id: string }) => row.grant_id));
 const grants = (JSON.parse(kv("list", "--prefix", "grant:")) as Grant[]).filter((grant) => !revoked.has(grantId(grant)));
 
 if (command === "revoke") {
@@ -39,7 +31,7 @@ if (command === "revoke") {
     process.exit(1);
   }
   // This cuts the app off. Without its grant, it also learns that it has to sign in again.
-  sql(`INSERT INTO revoked_access (grant_id) VALUES ('${id}')`);
+  sql(flags, `INSERT INTO revoked_access (grant_id) VALUES ('${id}')`);
   kv("delete", grant.name);
   console.log(`Revoked ${id}.`);
 } else if (grants.length) {
