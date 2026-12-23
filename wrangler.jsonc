@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public is what makes fetching a client's metadata document safe (SSRF).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Wrangler waits until its usage report is sent, so a stalled network would block the tests and `npm run access`.
+  "send_metrics": false,
   "workers_dev": true,
   "preview_urls": false,
   // Values that differ per deployment, so none of them is in Git. See .dev.vars.example.
