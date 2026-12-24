@@ -70,7 +70,7 @@ save("4-cut-an-app-off", 1180, 420, "Flow 4 · Cut an app off", "D1 goes first b
     d1(500, 110, "list of cut-off apps"), kv(500, 230),
     app(40, 320), check(920, 230),
     arrow([(260, 142), (500, 142)], "1. add it to the list", at=0.46, flow="care"),
-    arrow([(150, 174), (150, 262), (500, 262)], "2. delete its grant", at=0.55, flow="care"),
+    arrow([(150, 174), (150, 262), (500, 262)], "2. delete its grants", at=0.55, flow="care"),
     arrow([(260, 352), (1030, 352), (1030, 294)], "3. the app tries again", at=0.5, flow="use"),
     arrow([(1030, 230), (1030, 142), (720, 142)], "4. on the list: refused", at=0.5, flow="use"),
 ])

@@ -80,11 +80,13 @@ first.
 
 ## Look after your notes
 
-| To                            | Run                              |
-| ----------------------------- | -------------------------------- |
-| Save every note as a file     | `npm run export -- <new folder>` |
-| See which apps have access    | `npm run access`                 |
-| Cut an app off                | `npm run access -- revoke <id>`  |
+| To                         | Run                                 |
+| -------------------------- | ----------------------------------- |
+| Save every note as a file  | `npm run export -- <new folder>`    |
+| See which apps have access | `npm run access`                    |
+| Cut an app off             | `npm run access -- revoke <id>`     |
+| See the deleted notes      | `npm run deleted`                   |
+| Erase one of them for good | `npm run deleted -- erase <number>` |
 
 These work on the deployed server. Add `--local` at the end for the one on your
 computer, for example `npm run access -- --local`.
@@ -154,7 +156,9 @@ neither is, so search never disagrees with the notes.
 
 ### Cut an app off
 
-<img src="docs/architecture/flows/4-cut-an-app-off.png" alt="Flow 4. Your terminal adds the app to a list in D1, then deletes its grant from KV. When the app tries again, the token check finds it on the list and refuses it." width="100%">
+<img src="docs/architecture/flows/4-cut-an-app-off.png" alt="Flow 4. Your terminal adds the app to a list in D1, then deletes its grants from KV. When the app tries again, the token check finds it on the list and refuses it." width="100%">
+
+An app gets a grant each time it signs in. Cutting it off removes all of them.
 
 KV can take a while to forget a deleted grant, and an app that renews its token
 in that time would bring it back. That is why the list in D1 comes first and has

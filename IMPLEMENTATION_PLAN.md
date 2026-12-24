@@ -16,7 +16,7 @@ notes, through a NestJS and TypeScript application on Cloudflare Workers.
   settings, health route, README. The empty folders from the self-hosted design
   are gone.
 - **Phase 2 — Notes and storage:** save, edit, read, list, search, move, delete,
-  earlier versions, and an export to files.
+  earlier versions, an export to files, and erasing a deleted note for good.
 - **Phase 3 — MCP tools:** eight tools, tested with the official client.
 - **Phase 4 — Authentication:** OAuth, consent page, GitHub sign-in, owner check,
   and a script to list and revoke access.

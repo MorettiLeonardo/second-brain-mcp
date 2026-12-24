@@ -12,7 +12,8 @@
     "typecheck": "wrangler types && tsc",
     "test": "node --test \"test/*.spec.ts\"",
     "export": "node scripts/export-notes.ts",
-    "access": "node scripts/access.ts"
+    "access": "node scripts/access.ts",
+    "deleted": "node scripts/deleted-notes.ts"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.5.0",

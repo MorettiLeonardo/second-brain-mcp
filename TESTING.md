@@ -25,7 +25,7 @@ tested there, because some mistakes only fail in the Workers runtime.
 - `test/auth.spec.ts`: sign-in, token checks, revoked and expired access, other
   GitHub accounts, redirect addresses, and wrong settings.
 - `test/notes.spec.ts`: every tool, through the official MCP client.
-- `test/scripts.spec.ts`: export and access scripts, on temporary local data.
+- `test/scripts.spec.ts`: every script, on temporary local data.
 - `test/support.ts`: the harness, a minimal browser, and stand-ins for GitHub and
   the connecting app. Any other outbound request fails the test.
 

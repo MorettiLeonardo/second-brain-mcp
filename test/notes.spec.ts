@@ -157,24 +157,14 @@ test("a deleted note disappears but can be restored", async () => {
   assert.match((await ok("search_notes", { query: "quokka" }))[0], /quokka facts/);
 });
 
-test("a deleted note can be erased for good with the command in SECURITY.md", async () => {
+test("the words of a deleted note leave the search index at once", async () => {
   const { DB } = await worker.getEnv();
-  const erase = (path: string) =>
-    DB.prepare(`DELETE FROM note_versions WHERE path = '${path}' AND path NOT IN (SELECT path FROM notes)`).run();
   // The table where the search index keeps its words.
   const indexed = () => DB.prepare("SELECT count(*) AS n FROM notes_fts_data WHERE instr(block, CAST('yzzy' AS BLOB))").first("n");
-  await ok("write_note", { path: "erase/secret.md", content: "xyzzy password" });
+  await ok("write_note", { path: "secret.md", content: "xyzzy password" });
   assert.equal(await indexed(), 1);
-  await erase("erase/secret.md"); // not deleted yet, so nothing happens
-  assert.equal((await ok("read_note", { path: "erase/secret.md" }))[0], "xyzzy password");
-
-  await ok("delete_note", { path: "erase/secret.md" });
-  await erase("erase/secret.md");
+  await ok("delete_note", { path: "secret.md" });
   assert.equal(await indexed(), 0);
-  await fails("list_note_versions", { path: "erase/secret.md" }, /not found/);
-  await fails("read_note", { path: "erase/secret.md", version: 1 }, /not found/);
-  assert.deepEqual(await ok("search_notes", { query: "xyzzy" }), ["No notes match."]);
-  assert.match((await ok("write_note", { path: "erase/secret.md", content: "new" }))[0], /version 1/);
 });
 
 test("unsafe paths are refused everywhere", async () => {
