@@ -32,7 +32,8 @@ application. Once deployed, it is reachable from the public internet.
   identifiers, tokens, or note contents in error logs.
 - Cloudflare is the approved host for note data. Keep notes out of telemetry and
   every other third-party service unless the user explicitly approves that data
-  flow. Sending note text to Workers AI also needs approval.
+  flow. The user approved sending note text and searches to Workers AI, only to
+  create vectors. Store no text or paths in Vectorize.
 - Review dependency changes and keep the dependency set as small as practical.
 - Never commit `.env`, `.dev.vars`, or `.prod.vars` files.
 
@@ -71,6 +72,7 @@ deployed.
   `npm run deleted` to see its number, and then
   `npm run deleted -- erase <number>`. A note that was moved is also listed under
   its old path, which keeps the earlier versions, so erase that one too.
+  Erasing waits until the vectors for search by meaning are gone.
   Cloudflare's point-in-time backups keep it for 7 more days on the Free plan,
   or 30 on Paid.
 - **Strangers can use up a daily quota.** Opening `/authorize` stores a small

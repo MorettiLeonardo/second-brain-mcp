@@ -6,6 +6,7 @@ import { AppModule } from "./app.module.ts";
 import { authorizationServer, MCP_URL } from "./auth/authorization-server.ts";
 import { config } from "./config.ts";
 import { McpService } from "./mcp/mcp.service.ts";
+import { MeaningIndex } from "./notes/meaning-index.ts";
 
 const MAX_TOKEN_REQUEST_BYTES = 100_000;
 
@@ -43,5 +44,9 @@ export default {
       return authorizationServer.fetch(request, env, ctx);
     }
     return nest.fetch!(request, env, ctx);
+  },
+  // Finishes what the update after a change could not: long notes, and anything that failed.
+  async scheduled() {
+    await app.get<MeaningIndex>(MeaningIndex).sync("any");
   },
 } satisfies ExportedHandler<Env>;

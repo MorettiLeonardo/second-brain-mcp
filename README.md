@@ -6,7 +6,8 @@ Your Markdown notes, available to Claude, ChatGPT and other AI apps through a
 server that only you can sign in to. It runs on Cloudflare Workers and is built
 with NestJS and TypeScript.
 
-Connected apps can search, list, read, write, edit, move and delete notes. Every
+Connected apps can search by keyword or by meaning, list, read, write, edit, move
+and delete notes. Every
 change keeps the previous version, so an overwritten or deleted note can be
 brought back.
 
@@ -47,6 +48,10 @@ You need Node.js 24 or later and a GitHub account.
    claude mcp login second-brain
    ```
 
+Search is by keyword only here. Search by meaning uses Workers AI and Vectorize,
+which only exist at Cloudflare, so `npm run dev` leaves them out and your local
+notes stay on your computer.
+
 These notes live in `.wrangler/`. Deleting that folder deletes them. Claude on
 the web and ChatGPT can't reach your computer, so they need the deployed server.
 
@@ -67,14 +72,15 @@ first.
    `<address>/callback`.
 4. Run `cp .dev.vars.example .prod.vars` and fill it in for that address and
    OAuth app.
-5. Deploy, then create the tables:
+5. Create the index for search by meaning, deploy, then create the tables:
 
    ```sh
+   npx wrangler vectorize create second-brain --dimensions=1024 --metric=cosine
    npx wrangler deploy --secrets-file .prod.vars
    npx wrangler d1 migrations apply DB --remote
    ```
 
-   The first command also creates the database and the token store, and writes
+   The second command also creates the database and the token store, and writes
    their IDs to `wrangler.jsonc`. The IDs are not secret; commit them.
 6. Add `<address>/mcp` as a custom connector in Claude or ChatGPT.
 
@@ -98,10 +104,11 @@ a search index.
 ## Architecture
 
 One Cloudflare Worker answers every request. It keeps the notes in D1, a SQLite
-database, and who has access in KV, a key-value store. GitHub only says who is
-signing in. It never sees a note.
+database, and who has access in KV, a key-value store. Workers AI and Vectorize,
+also at Cloudflare, find notes by meaning. GitHub only says who is signing in. It
+never sees a note.
 
-<img src="docs/architecture/v1.png" alt="Map of the whole system. Your browser reaches the sign-in pages, which ask the app's website and GitHub who is there and save a grant. The AI app gets its tokens from the token service, which keeps them in KV. Each request then passes the token check, the MCP tools and the notes service, and reaches D1. Your terminal reaches KV and D1 through Wrangler, without the Worker." width="100%">
+<img src="docs/architecture/v1.png" alt="Map of the whole system. Your browser reaches the sign-in pages, which ask the app's website and GitHub who is there and save a grant. The AI app gets its tokens from the token service, which keeps them in KV. Each request then passes the token check, the MCP tools and the notes service, and reaches D1. The notes service also uses the meaning index, which reaches Workers AI and Vectorize and is run by a schedule every 15 minutes. Your terminal reaches KV and D1 through Wrangler, without the Worker." width="100%">
 
 | Part          | Its job                                                                                         | Code                               |
 | ------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------- |
@@ -109,6 +116,7 @@ signing in. It never sees a note.
 | Token check   | On every request: is the token valid, is it the owner's, and was the app cut off?               | `src/index.ts`                     |
 | MCP tools     | The eight things an app can ask for. Checks what the app sent and answers in text               | `src/mcp/`                         |
 | Notes service | Every rule about notes, and all their SQL                                                       | `src/notes/`                       |
+| Meaning index | Keeps the vectors for search by meaning up to date, and searches them                           | `src/notes/meaning-index.ts`       |
 | Sign-in pages | Ask you whether you agree, ask GitHub who you are, and refuse anyone else                       | `src/auth/`                        |
 | Token service | Gives out, renews and checks access tokens. Cloudflare's OAuth library does the work            | `src/auth/authorization-server.ts` |
 
@@ -151,8 +159,26 @@ write the next.
 
 <img src="docs/architecture/flows/3-save-a-change.png" alt="Flow 3. Claude and ChatGPT both read version 3. Claude writes first, and D1 adds version 4 and updates the search index in one transaction. ChatGPT writes second and is refused: read it again." width="100%">
 
-The row and the search index change in one transaction. Either both are saved or
-neither is, so search never disagrees with the notes.
+The row and the keyword index change in one transaction. Either both are saved or
+neither is, so keyword search never disagrees with the notes.
+
+### Search by meaning
+
+A search for "puppy" can find a note that only says "cachorro". Workers AI turns
+each passage of a note into a vector, a list of numbers that stands for its
+meaning. Vectorize finds the vectors closest to the question.
+
+<img src="docs/architecture/flows/5-index-by-meaning.png" alt="Flow 5. The app saves a note, D1 stores it with its keywords, and the app gets its answer. Afterwards the meaning index asks D1 which note is left to do, sends its text to Workers AI, and adds the new vectors to Vectorize and removes the old ones. A schedule tries again every 15 minutes." width="100%">
+
+This happens after the app gets its answer, so a new note can take a few minutes
+to be found by meaning. Keyword search finds it at once. There is no queue: D1
+knows which notes have no vectors yet, and each run does a small part. A long note
+takes several runs.
+
+<img src="docs/architecture/flows/6-search.png" alt="Flow 6. The app asks a question. The notes service searches the keyword index in D1, and at the same time the meaning index turns the question into a vector, asks Vectorize for the closest ones, and asks D1 which of them belong to a current note. The app gets one list." width="100%">
+
+Vectorize holds only numbers and IDs. The text comes from D1, which also has the
+last word on whether a note is current, so an old or deleted one is never found.
 
 ### Cut an app off
 
@@ -168,12 +194,12 @@ the last word.
 
 | Decision                               | Why                                                             | What it costs                                 |
 | -------------------------------------- | --------------------------------------------------------------- | --------------------------------------------- |
-| One Worker, no queue or background job | A change is one transaction, so nothing is left half done       | All the work has to fit in one request        |
+| No queue, only a schedule              | D1 already knows which notes are left to add to the index       | A failed update waits up to 15 minutes        |
 | Notes in D1, not in files              | Search and all-or-nothing changes come with the database        | To get files, you run the export              |
 | Every version is kept                  | Any change can be undone                                        | The database grows with every edit            |
 | Replacing needs the version last read  | An app can't erase a change it has not seen                     | An app has to read a note before replacing it |
 | GitHub sign-in with one owner ID       | There are no passwords to keep                                  | Only one person can use it                    |
-| Search by keyword                      | Note text stays in your database                                | It doesn't find words with the same meaning   |
+| Search by keyword and by meaning       | Finds exact names, and notes that use other words               | Workers AI processes the text of every note   |
 | NestJS on Workers                      | Each part has its place and is handed what it needs             | Some features need care, see ARCHITECTURE.md  |
 
 ### Read the code
@@ -182,10 +208,11 @@ In this order, each file builds on the one before:
 
 1. `migrations/0001_notes.sql`: what is stored.
 2. `src/notes/notes.service.ts`: the rules. Start with `save`.
-3. `src/mcp/mcp.service.ts`: what an app can ask for.
-4. `src/index.ts`: where every request enters, and the token check.
-5. `src/auth/auth.controller.ts`: sign-in, one method for each step.
-6. `test/`: what must never break.
+3. `src/notes/meaning-index.ts`: search by meaning.
+4. `src/mcp/mcp.service.ts`: what an app can ask for.
+5. `src/index.ts`: where every request enters, and the token check.
+6. `src/auth/auth.controller.ts`: sign-in, one method for each step.
+7. `test/`: what must never break.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the rest: running NestJS on Workers,
 limits, measurements and what is still open.

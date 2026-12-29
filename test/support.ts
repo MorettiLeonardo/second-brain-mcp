@@ -31,10 +31,13 @@ export const workerConfig = (secrets: Record<string, string> = {}) => ({
     GITHUB_CLIENT_SECRET: "github-secret",
     ...secrets,
   },
+  bindingOverrides: { AI: "cloudflare-ai", VECTORS: "cloudflare-ai" },
 });
 
+const cloudflareAi = { config: { name: "cloudflare-ai", main: "./test/cloudflare-ai.ts", compatibility_date: "2026-12-01" } };
+
 // Runs the bundle that would be deployed, in the Workers runtime, with a temporary database.
-const server = createTestHarness({ workers: [workerConfig()] });
+const server = createTestHarness({ workers: [workerConfig(), cloudflareAi] });
 export const worker = server.getWorker<Env>();
 export const fetchWorker = worker.fetch as unknown as typeof fetch;
 
@@ -44,7 +47,15 @@ export async function start() {
 }
 export const stop = () => server.close();
 export const logs = () => server.getLogs().map((entry) => entry.message).join("\n");
-export const changeOwner = (owner: number) => server.update({ workers: [workerConfig({ OWNER_GITHUB_ID: String(owner) })] });
+export const changeOwner = (owner: number) => server.update({ workers: [workerConfig({ OWNER_GITHUB_ID: String(owner) }), cloudflareAi] });
+
+/** What Vectorize holds. The path can also make the stand-in fail, recover, or bring old vectors back. */
+export async function vectors(path = "/", ids?: string[]) {
+  const response = await server.getWorker("cloudflare-ai").fetch(`http://ai.test${path}`, {
+    ...(ids && { method: "POST", body: JSON.stringify(ids) }),
+  });
+  return (await response.json()) as { ids: string[]; largestRequest: number };
+}
 
 // ---------- The outside world. Everything the Worker fetches ends up here. ----------
 
