@@ -19,6 +19,12 @@ const deleted = `SELECT id, path, created_at FROM note_versions AS latest
 
 if (number) {
   const chosen = `SELECT path FROM (${deleted}) WHERE id = ${number}`;
+  // The vectors for search by meaning are removed by the server, which finds them through this row.
+  const vectors = `SELECT 1 FROM note_vectors WHERE note_id IN (SELECT id FROM note_versions WHERE path = (${chosen}))`;
+  if (sql(flags, vectors).length) {
+    console.error("Nothing was erased: this note is still being removed from search. Try again in 15 minutes.");
+    process.exit(1);
+  }
   const erased = sql(flags, `DELETE FROM note_versions WHERE path = (${chosen}) RETURNING path`);
   if (!erased.length) {
     console.error(`No deleted note has the number ${number}.`);

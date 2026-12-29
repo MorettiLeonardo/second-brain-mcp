@@ -8,3 +8,4 @@ worker-configuration.d.ts
 .dev.vars*
 .prod.vars*
 !.dev.vars.example
+wrangler.local.json

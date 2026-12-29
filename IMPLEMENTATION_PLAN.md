@@ -22,6 +22,8 @@ notes, through a NestJS and TypeScript application on Cloudflare Workers.
   and a script to list and revoke access.
 - **Phase 5 — Verify:** tests, type-check, and build pass. A full sign-in works
   in Chrome and with Claude Code against the local server.
+- **Search by meaning:** Workers AI and Vectorize, updated after each change and on
+  a schedule. Tested only with stand-ins.
 
 ## Phase 6 — Deploy
 
@@ -30,7 +32,9 @@ internet once deployed.
 
 - Go through the deployment checklist in `SECURITY.md`.
 - Follow the deployment steps in `README.md`, and correct them where needed.
-- Measure CPU time per request against the plan's limit.
+- Measure CPU time per request against the plan's limit, also for saving a long
+  note and for the schedule.
+- Try search by meaning on real notes and adjust `MIN_SIMILARITY`.
 - Connect the first client, and verify an export and a restore.
 
 **Exit criteria:** unauthenticated access is rejected, the first client works, and

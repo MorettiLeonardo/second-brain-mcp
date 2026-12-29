@@ -121,29 +121,33 @@ def svg(width, height, title, subtitle, body):
 
 # ---------- v1 ----------
 # Columns: outside (A) | the Worker's parts (P1, P2) | managed services and outside APIs (X).
-# Rows, in the order things happen: connect an app (R1-R3), use the notes (R4-R5), look after them (R6).
+# Rows, in the order things happen: connect an app (R1-R3), use the notes (R4-R5), search by meaning (R6-R7), look after them (R8).
 A, P1, P2, X = 40, 440, 720, 1040
-R1, R2, R3, R4, R5, R6 = 200, 306, 412, 548, 664, 842
+R1, R2, R3, R4, R5, R6, R7, R8 = 200, 306, 412, 548, 664, 800, 904, 1040
 v = []
-v.append('<path d="M392,92 H980 V388 H1290 V808 H392 Z" class="g"/>' + glyph("cloudflare", 406, 98, 18, "#F38020") + '<text x="432" y="112" class="gl">CLOUDFLARE</text>')
-v.append('<rect x="410" y="126" width="552" height="626" rx="8" fill="#5B5BD6" fill-opacity="0.06" stroke="#5B5BD6" stroke-width="1.5" stroke-dasharray="6 4"/>'
+v.append('<path d="M392,92 H980 V388 H1290 V1004 H392 Z" class="g"/>' + glyph("cloudflare", 406, 98, 18, "#F38020") + '<text x="432" y="112" class="gl">CLOUDFLARE</text>')
+v.append('<rect x="410" y="126" width="552" height="762" rx="8" fill="#5B5BD6" fill-opacity="0.06" stroke="#5B5BD6" stroke-width="1.5" stroke-dasharray="6 4"/>'
          '<text x="428" y="150" class="gl" style="fill:#3B3BA8">ONE WORKER</text>'
          '<text x="428" y="172" class="c">src/index.ts sends each path to its part. /health answers that it is running.</text>')
 # outside
 v.append(box(A, R1, "Your browser", "you approve, you sign in", "slate", icons=("globe",)))
 v.append(box(A, R4, "AI app", "Claude, ChatGPT", "slate", icons=("chat",)))
-v.append(box(A, R6, "Your terminal", "export, access, deleted", "slate", icons=("terminal",)))
+v.append(box(A, R8, "Your terminal", "export, access, deleted", "slate", icons=("terminal",)))
 # the Worker's parts
 v.append(box(P1, R1, "Sign-in pages", "auth.controller.ts", "indigo", icons=("user",), kind="part"))
 v.append(box(P1, R3, "Token service", "OAuth library", "indigo", icons=("key",), kind="part"))
 v.append(box(P1, R4, "Token check", "on every request", "indigo", icons=("shield",), kind="part"))
 v.append(box(P2, R4, "MCP tools", "mcp.service.ts", "indigo", icons=("box",), kind="part"))
 v.append(box(P2, R5, "Notes service", "notes.service.ts", "indigo", icons=("folder",), kind="part"))
+v.append(box(P2, R6, "Meaning index", "meaning-index.ts", "indigo", icons=("search",), kind="part"))
+v.append(box(P1, R6, "Schedule", "every 15 minutes", "purple", icons=("clock",)))
 # managed services, and the outside APIs
 v.append(box(X, R1, "The app's website", "says who the app is", "slate", icons=("globe",), kind="api"))
 v.append(box(X, R2, "GitHub", "says who you are", "slate", icons=("github",), kind="api"))
 v.append(box(X, R3, "KV", "grants and tokens", "red", icons=("key",)))
 v.append(box(X, R5, "D1 (SQLite)", "notes, cut-off apps", "red", icons=("database",)))
+v.append(box(X, R6, "Workers AI", "text into vectors", "teal", icons=("sparkles",)))
+v.append(box(X, R7, "Vectorize", "finds close vectors", "teal", icons=("search",)))
 # 1. connect an app
 v.append(arrow([(260, R1 + 32), (P1, R1 + 32)], "/authorize", at=0.36, flow="connect"))
 v.append(arrow([(660, R1 + 18), (X, R1 + 18)], "who is this app?", at=0.4, flow="connect"))
@@ -157,10 +161,14 @@ v.append(arrow([(P1 + 110, R4), (P1 + 110, R3 + 64)], "valid?", at=0.42, flow="u
 v.append(arrow([(660, R4 + 32), (P2, R4 + 32)], flow="use"))
 v.append(arrow([(P2 + 110, R4 + 64), (P2 + 110, R5)], flow="use"))
 v.append(arrow([(940, R5 + 32), (X, R5 + 32)], "SQL", at=0.5, flow="use"))
-v.append(arrow([(P1 + 110, R4 + 64), (P1 + 110, 780), (X + 110, 780), (X + 110, R5 + 64)], "cut off?", at=0.35, flow="use"))
+v.append(arrow([(P1 + 110, R4 + 64), (P1 + 110, 764), (X + 110, 764), (X + 110, R5 + 64)], "cut off?", at=0.35, flow="use"))
+v.append(arrow([(P2 + 110, R5 + 64), (P2 + 110, R6)], flow="use"))
+v.append(arrow([(940, R6 + 32), (X, R6 + 32)], flow="use"))
+v.append(arrow([(P2 + 110, R6 + 64), (P2 + 110, R7 + 32), (X, R7 + 32)], "no text", at=0.45, flow="use"))
+v.append(arrow([(660, R6 + 32), (P2, R6 + 32)], flow="care"))
 # 3. look after them
-v.append(arrow([(260, R6 + 32), (1322, R6 + 32), (1322, R5 + 32), (1260, R5 + 32)], "through Wrangler, without the Worker", at=0.45, flow="care"))
+v.append(arrow([(260, R8 + 32), (1322, R8 + 32), (1322, R5 + 32), (1260, R5 + 32)], "through Wrangler, without the Worker", at=0.45, flow="care"))
 v.append(arrow([(1322, R5 + 32), (1322, R3 + 32), (1260, R3 + 32)], flow="care"))
-v.append(legend(40, 948, [("connect", "connect an app, once"), ("use", "use the notes, every request"), ("care", "look after them")]))
+v.append(legend(40, 1146, [("connect", "connect an app, once"), ("use", "use the notes, every request"), ("care", "look after them")]))
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "v1.svg")
-open(out, "w").write(svg(1362, 976, "Second Brain MCP · everything on one map", "One Worker answers everything. D1 keeps the notes, KV keeps the access, and GitHub only says who you are.", "".join(v)))
+open(out, "w").write(svg(1362, 1174, "Second Brain MCP · everything on one map", "One Worker answers everything. D1 keeps the notes, KV keeps the access, and GitHub only says who you are.", "".join(v)))

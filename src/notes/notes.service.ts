@@ -1,4 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { waitUntil } from "cloudflare:workers";
+import { MeaningIndex } from "./meaning-index.ts";
 
 const MAX_NOTE_LENGTH = 100_000;
 const LIST_PAGE = 200;
@@ -14,16 +16,24 @@ export interface Note {
   created_at: string;
 }
 
+interface Match {
+  path: string;
+  snippet: string;
+}
+
 interface Change {
   path: string;
   version: number;
   content: string | null; // null deletes the note
 }
 
-/** All database access for notes. */
+/** The rules about notes, and their SQL. */
 @Injectable()
 export class NotesService {
-  constructor(@Inject("DB") private readonly db: D1Database) {}
+  constructor(
+    @Inject("DB") private readonly db: D1Database,
+    @Inject(MeaningIndex) private readonly meaning: MeaningIndex,
+  ) {}
 
   async list(prefix = "", after = "") {
     const { results } = await this.db
@@ -52,9 +62,26 @@ export class NotesService {
     return note;
   }
 
+  /**
+   * Searches by keyword and by meaning. If search by meaning fails, the keyword matches still come
+   * back, and `complete` is false.
+   */
   async search(text: string, limit: number) {
     const query = ftsQuery(text);
-    if (!query) return [];
+    if (!query) return { matches: [], complete: true };
+    let complete = true;
+    const [byKeyword, byMeaning] = await Promise.all([
+      this.searchKeywords(query, limit),
+      this.meaning.search(text, limit).catch((error) => {
+        console.error("Search by meaning failed:", error);
+        complete = false;
+        return [];
+      }),
+    ]);
+    return { matches: mergeByRank(byKeyword, byMeaning).slice(0, limit), complete };
+  }
+
+  private async searchKeywords(query: string, limit: number) {
     const { results } = await this.db
       .prepare(
         `SELECT path, substr(snippet(notes_fts, 1, '', '', '…', 48), 1, 1000) AS snippet
@@ -62,7 +89,7 @@ export class NotesService {
          ORDER BY bm25(notes_fts, 4, 1) LIMIT ?`, // a match in the path counts for more
       )
       .bind(query, limit)
-      .all<{ path: string; snippet: string }>();
+      .all<Match>();
     return results;
   }
 
@@ -172,12 +199,30 @@ export class NotesService {
       if (String(error).includes("UNIQUE constraint failed: note_versions")) throw changed(changes[0].path);
       throw error;
     }
+    // The change is already saved. If this fails, the scheduled run tries again.
+    waitUntil(this.meaning.sync("newest").catch((error) => console.error("Indexing by meaning failed:", error)));
     return changes[0].version;
   }
 }
 
 const changed = (path: string) =>
   new NoteError(`Nothing was saved: ${path} has changed since it was read. Read it again first.`);
+
+/**
+ * Reciprocal rank fusion: the scores of the two searches can't be compared, but the positions can.
+ * A note that both found goes up. For a note in both, the first list's snippet is kept.
+ */
+function mergeByRank(...lists: Match[][]) {
+  const merged = new Map<string, Match & { score: number }>();
+  for (const list of lists) {
+    list.forEach((match, position) => {
+      const entry = merged.get(match.path) ?? { ...match, score: 0 };
+      entry.score += 1 / (60 + position);
+      merged.set(match.path, entry);
+    });
+  }
+  return [...merged.values()].sort((a, b) => b.score - a.score);
+}
 
 /** Quotes every word, so nothing in the text is read as FTS5 syntax. Notes matching more words rank higher. */
 function ftsQuery(text: string) {

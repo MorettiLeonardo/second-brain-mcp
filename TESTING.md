@@ -25,7 +25,11 @@ tested there, because some mistakes only fail in the Workers runtime.
 - `test/auth.spec.ts`: sign-in, token checks, revoked and expired access, other
   GitHub accounts, redirect addresses, and wrong settings.
 - `test/notes.spec.ts`: every tool, through the official MCP client.
+- `test/meaning.spec.ts`: search by meaning, its updates, and what happens when it
+  fails.
 - `test/scripts.spec.ts`: every script, on temporary local data.
+- `test/cloudflare-ai.ts`: a stand-in for Workers AI and Vectorize, which have no
+  local version. It can't tell how good the real search is.
 - `test/support.ts`: the harness, a minimal browser, and stand-ins for GitHub and
   the connecting app. Any other outbound request fails the test.
 

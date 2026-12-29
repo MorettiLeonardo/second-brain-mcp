@@ -16,6 +16,11 @@
   // No IDs yet: Wrangler creates both on the first deploy and writes their IDs here.
   "d1_databases": [{ "binding": "DB", "database_name": "second-brain" }],
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Search by meaning. `npm run dev` leaves these two out, see scripts/dev.ts.
+  "ai": { "binding": "AI" },
+  "vectorize": [{ "binding": "VECTORS", "index_name": "second-brain" }],
+  // Finishes updating that search every 15 minutes.
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Optional NestJS packages that are not installed. The bundler fails on them without this.
   "alias": {
     "@nestjs/microservices": "./src/empty.ts",

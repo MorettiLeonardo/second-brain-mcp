@@ -50,18 +50,19 @@ export class McpService {
       "search_notes",
       {
         description:
-          "Finds notes whose path or text contains any of the given words, best matches first. " +
-          "Ignores case and accents, and matches the start of longer words.",
+          "Finds notes by keyword and by meaning, best matches first. Keywords ignore case and accents, and match the " +
+          "start of longer words. A note that was just saved can take a few minutes to be found by meaning.",
         inputSchema: z.object({
-          query: z.string().max(500).describe("Words to look for"),
+          query: z.string().max(500).describe("Words to look for, or a question"),
           limit: z.number().int().min(1).max(50).default(10),
         }),
         annotations: READS,
       },
       ({ query, limit }) =>
         reply(async () => {
-          const matches = await this.notes.search(query, limit);
-          return matches.map((match) => `${match.path}\n${match.snippet}`).join("\n\n---\n\n") || "No notes match.";
+          const { matches, complete } = await this.notes.search(query, limit);
+          const list = matches.map((match) => `${match.path}\n${match.snippet}`).join("\n\n---\n\n") || "No notes match.";
+          return complete ? list : [list, "Search by meaning is not available now, so these are only keyword matches."];
         }),
     );
 

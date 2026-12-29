@@ -18,7 +18,7 @@ async function workspace(t: TestContext, rows: string) {
     writeFileSync(join(dir, "rows.sql"), text);
     await wrangler("d1", "execute", "DB", ...local, "--file", join(dir, "rows.sql"));
   };
-  await sql(readFileSync("migrations/0001_notes.sql", "utf8") + rows);
+  await sql(readdirSync("migrations").sort().map((file) => readFileSync(join("migrations", file), "utf8")).join("\n") + rows);
   return { dir, local, sql };
 }
 
@@ -96,7 +96,9 @@ describe("scripts", { concurrency: true }, () => {
          (1, 'kept.md', 1, 'text'),
          (2, 'restored.md', 1, 'text'), (3, 'restored.md', 2, NULL), (4, 'restored.md', 3, 'text'),
          (5, 'Secret.md', 1, 'text'), (6, 'secret.md', 2, NULL),
-         (7, 'x'' OR 1 OR ''.md', 1, 'text'), (8, 'x'' OR 1 OR ''.md', 2, NULL);`,
+         (7, 'x'' OR 1 OR ''.md', 1, 'text'), (8, 'x'' OR 1 OR ''.md', 2, NULL),
+         (9, 'indexed.md', 1, 'text'), (10, 'indexed.md', 2, NULL);
+       INSERT INTO note_vectors (note_id, total, done) VALUES (1, 1, 1), (9, 1, 1);`,
     );
     const deleted = (...args: string[]) => run("npm", ["run", "--silent", "deleted", "--", ...args, ...local]);
     const { stdout: table } = await deleted();
@@ -106,9 +108,10 @@ describe("scripts", { concurrency: true }, () => {
     await assert.rejects(deleted("erase", "secret.md"), /Usage/);
     await assert.rejects(deleted("erase", "3"), /No deleted note has the number 3/); // restored since then
     await assert.rejects(deleted("erase", "1"), /No deleted note has the number 1/); // never deleted
+    await assert.rejects(deleted("erase", "10"), /still being removed from search/); // or its vectors would stay forever
     assert.match((await deleted("erase", "8")).stdout, /Erased x' OR 1 OR '\.md for good/);
     await deleted("erase", "6");
-    const { stdout } = await wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT id FROM note_versions");
-    assert.deepEqual(JSON.parse(stdout)[0].results.map((row: { id: number }) => row.id), [1, 2, 3, 4]);
+    const { stdout } = await wrangler("d1", "execute", "DB", ...local, "--json", "--command", "SELECT id FROM note_versions ORDER BY id");
+    assert.deepEqual(JSON.parse(stdout)[0].results.map((row: { id: number }) => row.id), [1, 2, 3, 4, 9, 10]);
   });
 });

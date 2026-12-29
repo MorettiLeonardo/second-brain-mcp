@@ -74,4 +74,35 @@ save("4-cut-an-app-off", 1180, 420, "Flow 4 · Cut an app off", "D1 goes first b
     arrow([(260, 352), (1030, 352), (1030, 294)], "3. the app tries again", at=0.5, flow="use"),
     arrow([(1030, 230), (1030, 142), (720, 142)], "4. on the list: refused", at=0.5, flow="use"),
 ])
+
+# 5. index by meaning, 6. search
+meaning = lambda x, y: box(x, y, "Meaning index", "meaning-index.ts", "indigo", icons=("search",), kind="part")
+ai = lambda x, y: box(x, y, "Workers AI", "text into vectors", "teal", icons=("sparkles",))
+vectorize = lambda x, y, sub="vectors and IDs, no text": box(x, y, "Vectorize", sub, "teal", icons=("search",), w=250)
+
+save("5-index-by-meaning", 1180, 500, "Flow 5 · Save a note, then index its meaning", "The app gets its answer right after step 2. The rest happens afterwards, and the schedule repeats it if it fails.", [
+    app(40, 110), notes(440, 110), d1(890, 110, "note and keywords"),
+    box(40, 280, "Schedule", "every 15 minutes", "purple", icons=("clock",)), meaning(440, 280),
+    d1(890, 210, "what is left to do"), ai(890, 310), vectorize(890, 410),
+    arrow([(260, 130), (440, 130)], "1. save", at=0.46, flow="use"),
+    arrow([(660, 142), (890, 142)], "2. one transaction", at=0.46, flow="use"),
+    arrow([(440, 158), (260, 158)], "3. saved", at=0.46, flow="use"),
+    arrow([(550, 174), (550, 280)], "4. afterwards", at=0.45, flow="use"),
+    arrow([(660, 294), (740, 294), (740, 242), (890, 242)], "5. which note?", at=0.45, flow="use"),
+    arrow([(660, 322), (890, 322)], "6. note text", at=0.5, flow="use"),
+    arrow([(550, 344), (550, 442), (890, 442)], "7. add the new vectors, remove the old", at=0.5, flow="use"),
+    arrow([(260, 312), (440, 312)], "try again", at=0.46, flow="care"),
+])
+
+save("6-search", 1180, 470, "Flow 6 · Search by keyword and by meaning", "Both searches run at the same time. If search by meaning fails, the keyword matches still come back.", [
+    app(40, 110), notes(440, 110), d1(890, 110, "keyword index"),
+    meaning(440, 280), ai(890, 210), vectorize(890, 290, "closest vectors"), d1(890, 380, "is it the current version?"),
+    arrow([(260, 130), (440, 130)], "1. question", at=0.46, flow="use"),
+    arrow([(660, 142), (890, 142)], "2. same words", at=0.46, flow="use"),
+    arrow([(550, 174), (550, 280)], "2. same meaning", at=0.45, flow="use"),
+    arrow([(660, 290), (740, 290), (740, 242), (890, 242)], "3. question", at=0.45, flow="use"),
+    arrow([(660, 322), (890, 322)], "4. which are close?", at=0.46, flow="use"),
+    arrow([(550, 344), (550, 412), (890, 412)], "5. drop old and deleted notes", at=0.5, flow="use"),
+    arrow([(440, 158), (260, 158)], "6. one list", at=0.46, flow="use"),
+])
 print("flows ok")
